@@ -7,6 +7,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- `zod` updated from 4.3.5 to 4.6.7 (GHSA-mrhx-c7xc-m3w5: memory exhaustion when validating
+  oversized constrained collections).
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
