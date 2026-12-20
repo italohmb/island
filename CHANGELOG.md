@@ -7,6 +7,12 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `cv:check` now also hashes the CV section labels and PDF title (`messages/{locale}.json`, `cv`
+  key), the About page and the PDF generator script, so changing them marks the CV PDF as out of
+  date. The PDFs were regenerated; only their creation dates changed.
+
 ### Security
 
 - `zod` updated from 4.3.5 to 4.6.7 (GHSA-mrhx-c7xc-m3w5: memory exhaustion when validating
