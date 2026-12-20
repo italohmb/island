@@ -32,19 +32,22 @@ Este arquivo tem duas partes:
 | Comandos Spec Kit | Formato com hífen: `/speckit-specify` etc. |
 
 ### Tradução PT → EN (Spec 003)
-- **Fonte única:** escrever apenas em PT (posts `pt.mdx`, CV `cv/pt.json`, UI `messages/pt.json`).
+- **Fonte única:** escrever apenas em PT (posts `pt.mdx`, CV `cv/pt.json`, perfil `profile/pt.json`, Sobre `about/pt.json`, UI `messages/pt.json`).
 - **Nunca traduzir em runtime nem durante o build da Vercel.** Isso gastaria tokens a cada deploy e impediria editar o inglês à mão.
 - **Tradutor: Claude, pela assinatura que já pago (Claude Code), não pela API.**
   - A assinatura (Pro/Max) cobre o Claude Code, mas **não** cobre chamadas à API com `ANTHROPIC_API_KEY`, que são cobradas à parte. Por isso a tradução roda **dentro do Claude Code** (local, no Orca), e não num script que chama a API.
   - O prompt de tradução fica **versionado no repositório** como skill do projeto: `.agents/skills/translate-pt-en/SKILL.md` (`.claude/skills` é symlink para `.agents/skills`). Ela é invocada com `/translate-pt-en`. Regras de tom, glossário e o que não traduzir ficam ali, revisáveis por PR.
 - **Divisão de trabalho: script determinístico + LLM só para o texto.**
-  - `npm run translate:status` (script, sem LLM): compara o hash de cada arquivo PT com o `sourceHash` do EN e lista o que falta: `missing`, `stale` (PT mudou) ou `ok`. Arquivo `reviewed` com hash igual nunca aparece como pendente.
+  - `npm run translate:status` (script, sem LLM): compara o hash de cada arquivo PT com o `sourceHash` do EN e lista o que falta: `missing`, `stale` (PT mudou), `ok` ou `orphan` (EN sem PT). Arquivo `reviewed` com hash igual nunca aparece como pendente.
   - `/translate-pt-en` (Claude Code): lê a lista, traduz só os pendentes seguindo a skill, grava o EN com `translationStatus: "auto"` e roda `npm run translate:stamp` (script) para gravar o `sourceHash`. O hash é calculado pelo script, nunca pelo LLM.
-  - O frontmatter/metadados EN guardam `sourceHash` e `translationStatus` (`auto` | `reviewed`). Arquivos `reviewed` só são reescritos se o PT mudar.
+  - `translate:stamp` valida o EN antes de gravar o hash (schema, MDX, paridade e preservação de código, comandos, URLs, componentes e estrutura JSON); se falhar, o item continua pendente. `-- --reviewed <arquivo>` marca como revisado (só se estiver `ok`).
+  - Os metadados (`sourceHash` e `translationStatus`: `auto` | `reviewed`) ficam no frontmatter do post EN e, nos JSON, num arquivo ao lado (`en.meta.json`), um por arquivo (não por entrada).
+  - Arquivo `reviewed` com PT alterado: a skill mostra o diff do PT desde a última tradução e **pergunta, arquivo por arquivo**, se pode retraduzir (constituição 2.1.0). Sem um "sim", o arquivo fica intacto e continua `stale`. Nos JSON, só as entradas cujo PT mudou são traduzidas.
+  - Se o CV EN ou o perfil EN mudar, a skill roda `npm run cv:pdf -- --stale`, que regenera só o PDF desatualizado.
 - **Na esteira de produção (fluxo normal de uma mudança de conteúdo):**
   1. Branch de feature → escrever/editar o PT.
   2. No Orca, rodar `/translate-pt-en` → o EN é gerado como `auto` na **mesma branch**.
-  3. Revisar o diff do EN; se estiver bom, trocar para `reviewed` (ou deixar `auto`, e o post mostra o aviso "Tradução automática").
+  3. Revisar o diff do EN; se estiver bom, rodar `npm run translate:stamp -- --reviewed <arquivo EN>` (ou deixar `auto`, e o post mostra o aviso "Tradução automática"; JSON `auto` não mostra aviso).
   4. Commit → PR → CI → preview da Vercel → merge em `main` (produção).
   - Se faltar qualquer EN, **o build falha** (o loader de conteúdo valida o par PT/EN), localmente, no CI e na Vercel. O CI também roda `translate:status`, que falha com `missing` e **avisa** se houver EN `stale`. O CI nunca chama LLM.
   - O build da Vercel só lê arquivos EN já commitados: nenhum token é gasto no deploy, e o site builda sem o Claude.
@@ -307,7 +310,7 @@ Tradução via Claude Code com a assinatura (Pro/Max), não via API.
 /speckit-implement
 ```
 
-Uso no dia a dia, depois da Spec 003: editar PT → `/translate-pt-en` → revisar o EN (marcar `reviewed` se ok) → commit → PR → CI → preview → merge.
+Uso no dia a dia, depois da Spec 003: editar PT → `/translate-pt-en` → revisar o EN (`npm run translate:stamp -- --reviewed <arquivo>` se ok) → commit → PR → CI → preview → merge.
 
 ---
 

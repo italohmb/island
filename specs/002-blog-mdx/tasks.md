@@ -378,7 +378,7 @@ autodiscovery in page heads.
 - [X] T056 [P] Update `README.md` with how to write a post.
   - Folder and frontmatter, tags in `content/tags.json`, images in `public/blog/<slug>/`, `sourceHash` message,
     drafts on previews.
-- [ ] T057 Validate both RSS feeds of the PR preview with the W3C Feed Validator (validator.w3.org/feed) and record
+- [X] T057 Validate both RSS feeds of the PR preview with the W3C Feed Validator (validator.w3.org/feed) and record
       the result (zero errors) in the PR description (SC-007).
 - [X] T058 Run the full quickstart.md validation (§1–§4).
   - `lint`, `typecheck`, `test`, `content:check`; build with fixtures, `check:static`, `test:e2e`, `lighthouse`;

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sourceHash } from "../../src/lib/blog/source-hash.ts";
 import { checkContent, checkContentDetailed } from "../../src/lib/content/check.ts";
+import { jsonSourceHash } from "../../src/lib/translation/hash.ts";
 
 const cv = (extraHighlight = false) => ({
   summary: "Resumo",
@@ -24,8 +25,19 @@ const cv = (extraHighlight = false) => ({
   languages: [{ language: "Português", proficiency: "Nativo" }],
 });
 
+/** Adds a `reviewed` sidecar matching each PT JSON file (Spec 003 data-model.md TranslationMeta). */
+function withSidecars(files: Record<string, unknown>): Record<string, unknown> {
+  for (const dir of ["messages", "content/profile", "content/about", "content/cv"]) {
+    files[`${dir}/en.meta.json`] = {
+      sourceHash: jsonSourceHash(files[`${dir}/pt.json`]),
+      translationStatus: "reviewed",
+    };
+  }
+  return files;
+}
+
 function validFiles(): Record<string, unknown> {
-  return {
+  return withSidecars({
     "messages/pt.json": { nav: { home: "Início", hello: "Olá {name}" } },
     "messages/en.json": { nav: { home: "Home", hello: "Hi {name}" } },
     "content/profile.json": {
@@ -38,7 +50,7 @@ function validFiles(): Record<string, unknown> {
     "content/about/en.json": { paragraphs: ["P"], placeholder: false },
     "content/cv/pt.json": cv(),
     "content/cv/en.json": cv(),
-  };
+  });
 }
 
 const roots: string[] = [];
@@ -130,6 +142,44 @@ describe("checkContent", () => {
       "placeholder content must be replaced before release: content/about/pt.json",
       "content/posts: at least one published post is required before release",
     ]);
+  });
+
+  it("requires valid translation metadata for every EN JSON file (Spec 003 FR-006)", () => {
+    const files = validFiles();
+    delete files["messages/en.meta.json"];
+    files["content/cv/en.meta.json"] = { sourceHash: "abc", translationStatus: "auto" };
+    const errors = checkContent(setup(files));
+    expect(errors).toContain(
+      "messages/en.meta.json: missing translation metadata (run npm run translate:stamp -- messages/en.json)",
+    );
+    expect(errors.some((e) => e.startsWith("content/cv/en.meta.json: sourceHash"))).toBe(true);
+  });
+
+  it("rejects a sidecar without its EN file", () => {
+    const files = validFiles();
+    delete files["content/about/en.json"];
+    expect(checkContent(setup(files))).toContain(
+      "content/about/en.meta.json: sidecar without content/about/en.json",
+    );
+  });
+
+  it("warns (does not fail) on a stale JSON item", () => {
+    const files = validFiles();
+    files["content/about/pt.json"] = { paragraphs: ["Outro"], placeholder: false };
+    const result = checkContentDetailed(setup(files));
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([
+      "content/about/en.json: translation may be stale (PT changed since content/about/en.meta.json was stamped)",
+    ]);
+  });
+
+  it("accepts a valid auto sidecar without errors or warnings (FR-021)", () => {
+    const files = validFiles();
+    files["content/cv/en.meta.json"] = {
+      sourceHash: jsonSourceHash(files["content/cv/pt.json"]),
+      translationStatus: "auto",
+    };
+    expect(checkContentDetailed(setup(files))).toEqual({ errors: [], warnings: [] });
   });
 
   it("reports invalid JSON", () => {

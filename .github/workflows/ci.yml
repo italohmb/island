@@ -32,6 +32,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run content:check
+      - run: npm run translate:status -- --ci
       - run: npm run cv:check
 
   build-and-e2e:

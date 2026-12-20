@@ -7,6 +7,32 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Added
+
+- PT → EN translation workflow, run on demand in Claude Code with the `/translate-pt-en` project
+  skill (versioned translation guide: tone, glossary, preservation rules, steps). No API key, and
+  no AI in CI, the build or the deploy.
+- `npm run translate:status`: lists every translatable item (posts, UI texts, CV, profile, About)
+  as `missing`, `stale`, `ok` or `orphan` by comparing PT hashes with the EN `sourceHash`;
+  `--json` for the skill, `--ci` for CI.
+- `npm run translate:stamp`: validates an EN item (schema, MDX, parity and a preservation check
+  for code, commands, URLs, components and JSON structure) and only then records its
+  `sourceHash`; `--reviewed` marks an up-to-date item as reviewed; `--baseline` wrote the first
+  metadata.
+- Translation metadata sidecars (`en.meta.json`) for the JSON content; the existing English texts
+  start as `reviewed`.
+- `npm run cv:pdf -- --stale` regenerates only the out-of-date CV PDF.
+
+### Changed
+
+- CI runs `translate:status -- --ci`: a missing translation fails, a stale one shows a warning.
+- `content:check` validates the translation metadata of every EN item and warns on stale JSON
+  translations too.
+- Constitution 2.1.0 (Principle II): a translation marked as reviewed may be retranslated only
+  after the owner confirms that file.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -55,6 +81,7 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - CI on every PR and push to `main`: lint, type checking, unit tests, content and PDF freshness
   checks, static build check, browser smoke and accessibility tests, and Lighthouse ≥ 95.
 
-[Unreleased]: https://github.com/italohmb/island/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/italohmb/island/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/italohmb/island/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/italohmb/island/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/italohmb/island/releases/tag/v0.1.0
