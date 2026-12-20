@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkCvPdfs, computeCvHashes, cvInputs } from "../../scripts/lib/cv-hash.ts";
+import { checkCvPdfs, computeCvHashes, cvInputs, staleLocales } from "../../scripts/lib/cv-hash.ts";
 
 const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -79,5 +79,19 @@ describe("CV PDF hash", () => {
     expect(checkCvPdfs(root)).toEqual(["EN: public/cv-en.pdf is missing"]);
     rmSync(join(root, "public/cv-pdf.hash.json"));
     expect(checkCvPdfs(root)[0]).toContain("cv-pdf.hash.json is missing");
+  });
+
+  it("staleLocales returns only the out-of-date locales (Spec 003 R9)", () => {
+    const root = project();
+    expect(staleLocales(root)).toEqual([]);
+    write(root, "content/cv/en.meta.json", '{"sourceHash":"x"}');
+    write(root, "content/profile/en.meta.json", "{}");
+    expect(staleLocales(root)).toEqual([]);
+    write(root, "content/profile/en.json", '{"changed":true}');
+    expect(staleLocales(root)).toEqual(["en"]);
+    rmSync(join(root, "public/cv-pt.pdf"));
+    expect(staleLocales(root)).toEqual(["pt", "en"]);
+    rmSync(join(root, "public/cv-pdf.hash.json"));
+    expect(staleLocales(root)).toEqual(["pt", "en"]);
   });
 });

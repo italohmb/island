@@ -126,18 +126,30 @@ export const PostFrontmatterPtSchema = z.strictObject({
   translationStatus: z.literal("source", { message: 'must be "source" in the PT version' }),
 });
 
+// Translation metadata fields, shared by EN posts and JSON sidecars (Spec 003 data-model.md
+// PostTranslationFields.* and TranslationMeta.*).
+const translationStatus = z.enum(["auto", "reviewed"], {
+  message: 'must be "auto" or "reviewed" in the EN version',
+});
+const sourceHashField = z.string().regex(/^[a-f0-9]{64}$/, "must be 64 lowercase hex characters");
+
 /** EN version: a translation with its source hash (data-model.md Post version.sourceHash). */
 export const PostFrontmatterEnSchema = z.strictObject({
   ...postCommon,
-  translationStatus: z.enum(["auto", "reviewed"], {
-    message: 'must be "auto" or "reviewed" in the EN version',
-  }),
-  sourceHash: z.string().regex(/^[a-f0-9]{64}$/, "must be 64 lowercase hex characters"),
+  translationStatus,
+  sourceHash: sourceHashField,
+});
+
+/** Sidecar `…/en.meta.json` of a JSON item (Spec 003 data-model.md TranslationMeta). */
+export const TranslationMetaSchema = z.strictObject({
+  sourceHash: sourceHashField,
+  translationStatus,
 });
 
 export type Tags = z.infer<typeof TagsSchema>;
 export type PostFrontmatterPt = z.infer<typeof PostFrontmatterPtSchema>;
 export type PostFrontmatterEn = z.infer<typeof PostFrontmatterEnSchema>;
+export type TranslationMeta = z.infer<typeof TranslationMetaSchema>;
 
 export type ProfileShared = z.infer<typeof ProfileSharedSchema>;
 export type ProfileLocale = z.infer<typeof ProfileLocaleSchema>;

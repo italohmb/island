@@ -7,15 +7,14 @@ import type { z } from "zod";
 import { postsDir as defaultPostsDir } from "../blog/env.ts";
 import { sourceHash } from "../blog/source-hash.ts";
 import { listPostFolders, readPostSource, type PostSource } from "../blog/source.ts";
+import { listItems } from "../translation/items.ts";
+import { ptHashOf, readMeta } from "../translation/status.ts";
+import { CONTENT_FILES, LOCALIZED_FILES } from "./files.ts";
 import {
-  AboutSchema,
   CvSchema,
   KEBAB_RE,
-  MessagesSchema,
   PostFrontmatterEnSchema,
   PostFrontmatterPtSchema,
-  ProfileLocaleSchema,
-  ProfileSharedSchema,
   TagsSchema,
   type Cv,
   type Tags,
@@ -23,16 +22,7 @@ import {
 
 const LOCALES = ["pt", "en"] as const;
 
-type FileSpec = { path: (locale: string) => string; schema: z.ZodType; perLocale: true };
-type SharedSpec = { path: string; schema: z.ZodType; perLocale: false };
-
-export const CONTENT_FILES: (FileSpec | SharedSpec)[] = [
-  { path: (l) => `messages/${l}.json`, schema: MessagesSchema, perLocale: true },
-  { path: "content/profile.json", schema: ProfileSharedSchema, perLocale: false },
-  { path: (l) => `content/profile/${l}.json`, schema: ProfileLocaleSchema, perLocale: true },
-  { path: (l) => `content/about/${l}.json`, schema: AboutSchema, perLocale: true },
-  { path: (l) => `content/cv/${l}.json`, schema: CvSchema, perLocale: true },
-];
+export { CONTENT_FILES } from "./files.ts";
 
 /** Only this address may be published (FR-022). */
 export const ALLOWED_EMAILS = ["contato@italohmb.dev"];
@@ -95,6 +85,21 @@ function cvParity(errors: string[], pt: Cv, en: Cv) {
   compareCount(errors, "education", en.education.length, pt.education.length);
   compareCount(errors, "skills", en.skills.length, pt.skills.length);
   compareCount(errors, "languages", en.languages.length, pt.languages.length);
+}
+
+function messagesParity(errors: string[], ptMessages: unknown, enMessages: unknown) {
+  const pt = flattenKeys(ptMessages);
+  const en = flattenKeys(enMessages);
+  for (const [key, value] of pt) {
+    const other = en.get(key);
+    if (other === undefined) errors.push(`messages/en.json: missing key ${key}`);
+    else if (placeholders(value) !== placeholders(other)) {
+      errors.push(`messages/en.json: placeholders of ${key} differ from PT`);
+    }
+  }
+  for (const key of en.keys()) {
+    if (!pt.has(key)) errors.push(`messages/en.json: extra key ${key} (not in PT)`);
+  }
 }
 
 /** Returns a list of human-readable errors; empty means valid. */
@@ -167,24 +172,12 @@ export function checkContentDetailed(root: string, options: CheckOptions = {}): 
 
   const ptMessages = parsed.get("messages/pt.json");
   const enMessages = parsed.get("messages/en.json");
-  if (ptMessages && enMessages) {
-    const pt = flattenKeys(ptMessages);
-    const en = flattenKeys(enMessages);
-    for (const [key, value] of pt) {
-      const other = en.get(key);
-      if (other === undefined) errors.push(`messages/en.json: missing key ${key}`);
-      else if (placeholders(value) !== placeholders(other)) {
-        errors.push(`messages/en.json: placeholders of ${key} differ from PT`);
-      }
-    }
-    for (const key of en.keys()) {
-      if (!pt.has(key)) errors.push(`messages/en.json: extra key ${key} (not in PT)`);
-    }
-  }
+  if (ptMessages && enMessages) messagesParity(errors, ptMessages, enMessages);
 
   const ptCv = parsed.get("content/cv/pt.json") as Cv | undefined;
   const enCv = parsed.get("content/cv/en.json") as Cv | undefined;
   if (ptCv && enCv) cvParity(errors, ptCv, enCv);
+  checkJsonTranslations(root, errors, warnings);
 
   if (options.release && placeholderFiles.length > 0) {
     errors.push(
@@ -197,6 +190,42 @@ export function checkContentDetailed(root: string, options: CheckOptions = {}): 
     errors.push(`${posts.dir}: at least one published post is required before release`);
   }
   return { errors, warnings };
+}
+
+// ---- Translation metadata of JSON items (Spec 003 research R10) ----
+
+function checkJsonTranslations(root: string, errors: string[], warnings: string[]) {
+  for (const ref of listItems(root).filter((i) => i.kind === "json")) {
+    const metaPath = ref.metaPath!;
+    const hasEn = existsSync(join(root, ref.enPath));
+    const hasMeta = existsSync(join(root, metaPath));
+    if (!hasEn) {
+      if (hasMeta) errors.push(`${metaPath}: sidecar without ${ref.enPath}`);
+      continue;
+    }
+    if (!hasMeta) {
+      errors.push(
+        `${metaPath}: missing translation metadata (run npm run translate:stamp -- ${ref.enPath})`,
+      );
+      continue;
+    }
+    const meta = readMeta(root, ref);
+    if (meta.problem) {
+      errors.push(`${metaPath}: ${meta.problem}`);
+      continue;
+    }
+    let ptHash: string;
+    try {
+      ptHash = ptHashOf(root, ref);
+    } catch {
+      continue; // missing or invalid PT is reported above
+    }
+    if (meta.sourceHash !== ptHash) {
+      warnings.push(
+        `${ref.enPath}: translation may be stale (PT changed since ${metaPath} was stamped)`,
+      );
+    }
+  }
 }
 
 // ---- Blog posts and tags (Spec 002, contracts/content-schemas.md "Validation") ----
@@ -364,4 +393,69 @@ function checkPosts(
     if (p.published && p.published === e.published) published += 1;
   }
   return { dir, published };
+}
+
+// ---- Per-item validation for translate:stamp (Spec 003 research R6, tasks.md T019) ----
+
+function parseJson(root: string, rel: string, errors: string[]): unknown {
+  try {
+    return JSON.parse(readFileSync(join(root, rel), "utf8"));
+  } catch (err) {
+    errors.push(`${rel}: invalid JSON (${(err as Error).message})`);
+    return undefined;
+  }
+}
+
+/**
+ * Validates one EN JSON file against its schema, the denylist and the cross-file parity rules
+ * (message keys and placeholders, CV structure). Empty means valid.
+ */
+export function validateJsonTranslation(
+  root: string,
+  item: { ptPath: string; enPath: string },
+): string[] {
+  const errors: string[] = [];
+  const spec = LOCALIZED_FILES.find((f) => f.path("en") === item.enPath);
+  if (!spec) return [`${item.enPath}: not a localized content file`];
+  scanDenylist(errors, item.enPath, readFileSync(join(root, item.enPath), "utf8"));
+  const en = parseJson(root, item.enPath, errors);
+  const pt = parseJson(root, item.ptPath, errors);
+  if (en === undefined || pt === undefined) return errors;
+  const result = spec.schema.safeParse(en);
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      errors.push(`${item.enPath}: ${formatPath(issue.path) || "(root)"}: ${issue.message}`);
+    }
+    return errors;
+  }
+  if (item.enPath === "messages/en.json") messagesParity(errors, pt, en);
+  if (item.enPath === "content/cv/en.json") {
+    const ptCv = CvSchema.safeParse(pt);
+    if (ptCv.success) cvParity(errors, ptCv.data, result.data as Cv);
+  }
+  return errors;
+}
+
+/**
+ * Validates one EN post with `sourceHash` set to the given hash (so a new EN post without a hash
+ * can pass): frontmatter schema, denylist, images and MDX compile. Empty means valid.
+ */
+export function validatePostTranslation(
+  root: string,
+  item: { postsDir: string; slug: string },
+  hash: string,
+): string[] {
+  const errors: string[] = [];
+  const en = readPostSource(root, item.postsDir, item.slug, "en");
+  if (!en) return [`${item.postsDir}/${item.slug}/en.mdx: file not found`];
+  const result = PostFrontmatterEnSchema.safeParse({ ...en.data, sourceHash: hash });
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      errors.push(`${en.file}: ${formatPath(issue.path) || "(root)"}: ${issue.message}`);
+    }
+  }
+  scanDenylist(errors, en.file, readFileSync(join(root, en.file), "utf8"));
+  checkImages(root, en, item.slug, errors);
+  checkMdx(en, errors);
+  return errors;
 }

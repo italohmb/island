@@ -1,6 +1,16 @@
 <!--
 Sync Impact Report
 ==================
+Version change: 2.0.0 → 2.1.0
+Bump rationale: MINOR. Principle II gains an explicit, owner-confirmed exception to the
+"never overwrite a reviewed translation" rule (Spec 003, clarification FR-011, option C).
+Modified principles:
+  - II. Bilingual, Portuguese as Source: automation may retranslate a reviewed translation whose
+    PT source changed only after the owner confirms that file; otherwise it only flags it stale.
+Templates: no change needed (plan/spec/tasks templates reference the constitution generically).
+Follow-up: none.
+
+Previous report (2.0.0):
 Version change: 1.0.0 → 2.0.0
 Bump rationale: MAJOR. The constitution was replaced in full. Every v1 principle was removed or
 redefined in a backward-incompatible way. v1 governed a containerized microservice system. The
@@ -85,8 +95,11 @@ failure modes, which suits a site that is maintained occasionally over many year
 - Translated files MUST carry translation-automation metadata, at least `sourceHash` (hash of the
   PT source it was translated from) and `translationStatus`. A changed `sourceHash` marks the
   translation as stale.
-- Automation MUST NEVER overwrite a translation marked as human-reviewed. It may only flag it as
-  stale for a human to update.
+- Automation MUST NEVER overwrite a translation marked as human-reviewed on its own. It flags the
+  translation as stale. It MAY retranslate it only after the owner explicitly confirms that file,
+  in the same session, after seeing what changed in the PT source; without that confirmation the
+  file stays untouched. The retranslated file is marked as automatic again and reaches `main`
+  only through a reviewed PR.
 
 **Rationale**: One source language and explicit routing keep behavior predictable and cacheable
 as static pages. Versioned translations with hashes make drift visible without losing human edits.
@@ -201,4 +214,4 @@ project back up after long pauses.
 - **Periodic review**: the constitution SHOULD be revisited at each MAJOR or MINOR release of the
   site, to confirm the principles still fit.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16
+**Version**: 2.1.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-19

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  TranslationMetaSchema,
   PostFrontmatterEnSchema,
   PostFrontmatterPtSchema,
   TagsSchema,
@@ -63,5 +64,30 @@ describe("tags schema (data-model.md Tag)", () => {
     expect(TagsSchema.safeParse({ dados: { pt: "Dados", en: "Data" } }).success).toBe(true);
     expect(TagsSchema.safeParse({ Dados: { pt: "Dados", en: "Data" } }).success).toBe(false);
     expect(TagsSchema.safeParse({ dados: { pt: "Dados" } }).success).toBe(false);
+  });
+});
+
+describe("translation sidecar schema (Spec 003 data-model.md TranslationMeta)", () => {
+  const hash = "a".repeat(64);
+  it("accepts a valid sidecar", () => {
+    expect(
+      TranslationMetaSchema.safeParse({ sourceHash: hash, translationStatus: "auto" }).success,
+    ).toBe(true);
+    expect(
+      TranslationMetaSchema.safeParse({ sourceHash: hash, translationStatus: "reviewed" }).success,
+    ).toBe(true);
+  });
+  it("rejects extra keys, bad hashes and bad statuses", () => {
+    expect(
+      TranslationMetaSchema.safeParse({ sourceHash: hash, translationStatus: "auto", x: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      TranslationMetaSchema.safeParse({ sourceHash: "ABC", translationStatus: "auto" }).success,
+    ).toBe(false);
+    expect(
+      TranslationMetaSchema.safeParse({ sourceHash: hash, translationStatus: "source" }).success,
+    ).toBe(false);
+    expect(TranslationMetaSchema.safeParse({ translationStatus: "auto" }).success).toBe(false);
   });
 });

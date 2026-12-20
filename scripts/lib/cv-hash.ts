@@ -49,6 +49,20 @@ export function computeCvHashes(root: string): Record<CvLocale, string> {
   return { pt: hashInputs(root, cvInputs("pt")), en: hashInputs(root, cvInputs("en")) };
 }
 
+/** Locales whose PDF is missing or whose input hash differs from the record (Spec 003 R9). */
+export function staleLocales(root: string): CvLocale[] {
+  let recorded: Partial<Record<CvLocale, string>> = {};
+  try {
+    recorded = JSON.parse(readFileSync(join(root, HASH_FILE), "utf8"));
+  } catch {
+    return [...CV_LOCALES];
+  }
+  const current = computeCvHashes(root);
+  return CV_LOCALES.filter(
+    (l) => !existsSync(join(root, pdfPath(l))) || recorded[l] !== current[l],
+  );
+}
+
 /** Problems that make the PDFs stale; empty means fresh. */
 export function checkCvPdfs(root: string): string[] {
   const problems: string[] = [];
