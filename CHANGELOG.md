@@ -7,6 +7,18 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- `translate:stamp` refuses a stale `reviewed` item unless `--confirm-reviewed` is passed for it,
+  so the owner's confirmation is enforced by the script, not only by the skill (#39).
+- `translate:stamp` keeps CRLF line endings when it edits post frontmatter; `.gitattributes`
+  keeps the repository on LF (#40).
+- `translate:stamp --baseline` reports invalid PT/EN JSON per item instead of aborting; both
+  translation scripts refuse unknown flags; repeated paths are reported as `skipped (duplicate)`
+  (#41).
+- `translate:stamp` accepts a new EN post whose `translationStatus` was copied from the PT (or is
+  missing), since it writes `auto` itself (#42).
+
 ### Security
 
 - `zod` updated from 4.3.5 to 4.6.7 (GHSA-mrhx-c7xc-m3w5: memory exhaustion when validating

@@ -2,7 +2,12 @@ import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { jsonSourceHash } from "../../src/lib/translation/hash.ts";
-import { baseline, stamp } from "../../src/lib/translation/stamp.ts";
+import {
+  baseline,
+  parseStampArgs,
+  setFrontmatterFields,
+  stamp,
+} from "../../src/lib/translation/stamp.ts";
 import { getStatus } from "../../src/lib/translation/status.ts";
 import {
   cleanupRepos,
@@ -49,6 +54,22 @@ describe("translate:stamp --baseline (FR-008)", () => {
     expect(read(root, "content/cv/en.meta.json")).toBe(cvMeta);
   });
 
+  it("refuses an item with invalid JSON and still baselines the others (#41)", () => {
+    const root = makeRepo({ sidecars: false });
+    write(root, "content/cv/en.json", "{ not json");
+    write(root, "content/about/pt.json", "{ not json either");
+    const out = baseline(root, opts);
+    expect(out.find((o) => o.path === "content/cv/en.meta.json")).toMatchObject({
+      result: "refused",
+    });
+    expect(out.find((o) => o.path === "content/about/en.meta.json")).toMatchObject({
+      result: "refused",
+    });
+    expect(existsSync(join(root, "content/cv/en.meta.json"))).toBe(false);
+    expect(existsSync(join(root, "content/about/en.meta.json"))).toBe(false);
+    expect(out.find((o) => o.path === "messages/en.meta.json")?.result).toBe("stamped");
+  });
+
   it("does not create a sidecar when the EN file is missing", () => {
     const root = makeRepo({ sidecars: false });
     rmSync(join(root, "content/about/en.json"));
@@ -71,6 +92,7 @@ function staleRepo(status: "auto" | "reviewed" = "auto") {
   });
   write(root, "content/cv/en.meta.json", { sourceHash: "b".repeat(64), translationStatus: status });
   write(root, "messages/pt.json", { nav: { home: "Início", hello: "Olá de novo {name}" } });
+  write(root, "messages/en.meta.json", { sourceHash: "c".repeat(64), translationStatus: status });
   return root;
 }
 
@@ -166,6 +188,33 @@ describe("translate:stamp default mode (US2, FR-007, FR-014)", () => {
     expect(read(root, "content/cv/en.meta.json")).toBe(meta);
   });
 
+  it("stamps a new EN post that copied translationStatus: source from the PT (#42)", () => {
+    const root = staleRepo();
+    write(root, `${POST}/en.mdx`, enPost(null, "source"));
+    const out = stamp(root, [`${POST}/en.mdx`], opts);
+    expect(out[0]).toMatchObject({ result: "stamped", reason: "auto" });
+    expect(read(root, `${POST}/en.mdx`)).toContain(
+      `translationStatus: auto\nsourceHash: "${postHash(root, "ola-mundo")}"\n`,
+    );
+    expect(state(root, `${POST}/pt.mdx`)).toMatchObject({ state: "ok", status: "auto" });
+  });
+
+  it("stamps a new EN post without a translationStatus line (#42)", () => {
+    const root = staleRepo();
+    write(root, `${POST}/en.mdx`, enPost(null).replace("translationStatus: reviewed\n", ""));
+    expect(stamp(root, [`${POST}/en.mdx`], opts)[0]!.result).toBe("stamped");
+    expect(state(root, `${POST}/pt.mdx`)).toMatchObject({ state: "ok", status: "auto" });
+  });
+
+  it("reports a repeated path for the same item as a skipped duplicate (#41)", () => {
+    const root = staleRepo();
+    const out = stamp(root, ["content/cv/en.json", "content/cv/pt.json"], opts);
+    expect(out).toEqual([
+      { path: "content/cv/en.json", result: "stamped", reason: "auto" },
+      { path: "content/cv/pt.json", result: "skipped", reason: "duplicate" },
+    ]);
+  });
+
   it("refuses a missing EN file and an unknown path", () => {
     const root = makeRepo();
     write(root, "content/posts/novo/pt.mdx", PT_POST);
@@ -211,11 +260,79 @@ describe("translate:stamp protection of reviewed items (US3, FR-011)", () => {
     expect(read(root, "messages/en.meta.json")).toBe(meta);
   });
 
+  it("refuses a reviewed stale item without --confirm-reviewed and writes nothing (#39)", () => {
+    const root = staleRepo("reviewed");
+    const post = read(root, `${POST}/en.mdx`);
+    const meta = read(root, "content/cv/en.meta.json");
+    const out = stamp(root, [`${POST}/en.mdx`, "content/cv/en.json"], opts);
+    expect(out.map((o) => o.result)).toEqual(["refused", "refused"]);
+    expect(out[0]!.reason).toMatch(/reviewed and stale.*--confirm-reviewed/);
+    expect(read(root, `${POST}/en.mdx`)).toBe(post);
+    expect(read(root, "content/cv/en.meta.json")).toBe(meta);
+    expect(state(root, "content/cv/pt.json")).toMatchObject({ state: "stale", status: "reviewed" });
+  });
+
+  it("--confirm-reviewed does not let an up-to-date reviewed item be downgraded", () => {
+    const root = makeRepo();
+    const out = stamp(root, ["messages/en.json"], { ...opts, confirmReviewed: true });
+    expect(out[0]).toMatchObject({ result: "refused" });
+    expect(out[0]!.reason).toMatch(/already reviewed and up to date/);
+  });
+
   it("after the owner confirms, a reviewed stale item is stamped as auto", () => {
     const root = staleRepo("reviewed");
-    const out = stamp(root, [`${POST}/en.mdx`, "content/cv/en.json"], opts);
+    const out = stamp(root, [`${POST}/en.mdx`, "content/cv/en.json"], {
+      ...opts,
+      confirmReviewed: true,
+    });
     expect(out.map((o) => o.result)).toEqual(["stamped", "stamped"]);
     expect(state(root, `${POST}/pt.mdx`)).toMatchObject({ state: "ok", status: "auto" });
     expect(state(root, "content/cv/pt.json")).toMatchObject({ state: "ok", status: "auto" });
+  });
+});
+
+describe("setFrontmatterFields line endings (#40)", () => {
+  const fields: [string, string][] = [
+    ["translationStatus", "auto"],
+    ["sourceHash", '"abc"'],
+  ];
+
+  it("keeps CRLF on replaced and inserted lines", () => {
+    const text = "---\r\ntitle: x\r\ntranslationStatus: reviewed\r\n---\r\n\r\nBody\r\n";
+    expect(setFrontmatterFields(text, fields)).toBe(
+      '---\r\ntitle: x\r\ntranslationStatus: auto\r\nsourceHash: "abc"\r\n---\r\n\r\nBody\r\n',
+    );
+  });
+
+  it("keeps LF files unchanged apart from the fields", () => {
+    const text = "---\ntitle: x\ntranslationStatus: reviewed\n---\n\nBody\n";
+    expect(setFrontmatterFields(text, fields)).toBe(
+      '---\ntitle: x\ntranslationStatus: auto\nsourceHash: "abc"\n---\n\nBody\n',
+    );
+  });
+});
+
+describe("translate:stamp CLI arguments (#39, #41)", () => {
+  it("parses paths and known flags", () => {
+    expect(parseStampArgs(["a", "--confirm-reviewed", "b"])).toEqual({
+      mode: "stamp",
+      paths: ["a", "b"],
+      reviewed: false,
+      confirmReviewed: true,
+    });
+    expect(parseStampArgs(["--reviewed", "a"])).toMatchObject({ mode: "stamp", reviewed: true });
+    expect(parseStampArgs(["--baseline"])).toEqual({ mode: "baseline" });
+  });
+
+  it.each([
+    [["--review", "a"], /unknown option: --review/],
+    [["--baseline", "a"], /--baseline takes no paths/],
+    [["--baseline", "--reviewed"], /--baseline takes no paths/],
+    [["--reviewed", "--confirm-reviewed", "a"], /cannot be combined/],
+    [[], /^usage:/],
+  ])("rejects %j", (args, message) => {
+    const parsed = parseStampArgs(args);
+    expect(parsed.mode).toBe("error");
+    expect(parsed.mode === "error" && parsed.message).toMatch(message);
   });
 });

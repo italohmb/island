@@ -5,6 +5,7 @@ import {
   ciReport,
   formatStatusTable,
   getStatus,
+  parseStatusArgs,
   statusToJson,
 } from "../../src/lib/translation/status.ts";
 import {
@@ -167,5 +168,19 @@ describe("translate:status --ci (US4)", () => {
   it("is consistent with the post hash helper", () => {
     const root = makeRepo();
     expect(byId(root)["content/posts/ola-mundo/pt.mdx"]!.ptHash).toBe(postHash(root, "ola-mundo"));
+  });
+});
+
+describe("translate:status CLI arguments (#41)", () => {
+  it("accepts --ci and --json", () => {
+    expect(parseStatusArgs([])).toEqual({ ok: true, ci: false, json: false });
+    expect(parseStatusArgs(["--ci"])).toEqual({ ok: true, ci: true, json: false });
+    expect(parseStatusArgs(["--json"])).toEqual({ ok: true, ci: false, json: true });
+  });
+
+  it("rejects unknown arguments instead of ignoring them", () => {
+    const parsed = parseStatusArgs(["--jsn", "x"]);
+    expect(parsed.ok).toBe(false);
+    expect(!parsed.ok && parsed.message).toMatch(/^unknown argument: --jsn, x\nusage:/);
   });
 });

@@ -1,30 +1,28 @@
-// npm run translate:stamp -- <path...> [--reviewed] | --baseline  (Spec 003 contracts/scripts.md)
-// The only writer of sourceHash; validates each EN item before stamping it.
+// npm run translate:stamp -- <path...> [--reviewed | --confirm-reviewed] | --baseline
+// (Spec 003 contracts/scripts.md). The only writer of sourceHash; validates each EN item first.
 import {
   baseline,
   formatOutcomes,
+  parseStampArgs,
   stamp,
   type StampOutcome,
 } from "../src/lib/translation/stamp.ts";
 
-const args = process.argv.slice(2);
-const flags = new Set(args.filter((a) => a.startsWith("--")));
-const paths = args.filter((a) => !a.startsWith("--"));
+const args = parseStampArgs(process.argv.slice(2));
 const root = process.cwd();
 
+if (args.mode === "error") {
+  console.error(args.message);
+  process.exit(1);
+}
 let outcomes: StampOutcome[];
-if (flags.has("--baseline")) {
-  if (paths.length > 0) {
-    console.error("--baseline takes no paths");
-    process.exit(1);
-  }
+if (args.mode === "baseline") {
   outcomes = baseline(root);
 } else {
-  if (paths.length === 0) {
-    console.error("usage: npm run translate:stamp -- <path...> [--reviewed] | --baseline");
-    process.exit(1);
-  }
-  outcomes = stamp(root, paths, { reviewed: flags.has("--reviewed") });
+  outcomes = stamp(root, args.paths, {
+    reviewed: args.reviewed,
+    confirmReviewed: args.confirmReviewed,
+  });
 }
 console.log(formatOutcomes(outcomes));
 if (outcomes.some((o) => o.result === "refused")) process.exit(1);
