@@ -63,6 +63,25 @@ test.describe("Blog filters and order (US2, FR-011–FR-015, FR-018)", () => {
     await expect.poll(() => slugs(page)).toHaveLength(8);
   });
 
+  test("quick successive changes on a slow CPU each get their own history entry", async ({
+    page,
+  }) => {
+    // Regression for issue #46: with a busy CPU the two changes used to land in one React commit,
+    // so router.push wrote a single history entry and Back skipped the "tag only" state.
+    await page.goto("/pt/blog");
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
+    await page.locator('button[data-tag="carreira"]').click();
+    await page.locator('select[name="year"]').selectOption("2026");
+    await expect(page).toHaveURL(/\?tag=carreira&year=2026$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\?tag=carreira$/);
+    await expect.poll(() => slugs(page)).toHaveLength(4);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/pt\/blog$/);
+    await expect.poll(() => slugs(page)).toHaveLength(8);
+  });
+
   test("empty state offers to clear the filters", async ({ page }) => {
     await page.goto("/pt/blog?tag=ideias&year=2025");
     await expect(page.locator("[data-empty-state]")).toBeVisible();
