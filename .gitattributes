@@ -1,0 +1,2 @@
+# Keep LF line endings in the repository (issue #40: the stamp edits frontmatter line by line).
+* text=auto eol=lf

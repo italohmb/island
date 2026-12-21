@@ -25,6 +25,7 @@ ok       auto      post  content/posts/hello-world/pt.mdx
 3 items: 1 missing, 1 stale, 1 ok, 0 orphan
 ```
 
+- Any other argument is refused with the usage line (exit 1).
 - `--json` prints `{ "items": TranslatableItem[], "counts": {…}, "errors": [] }`, each item with `storedHash` added (the skill uses it to find the last stamp). The fields are listed in
   [data-model.md](../data-model.md).
 - Exit codes:
@@ -34,20 +35,24 @@ ok       auto      post  content/posts/hello-world/pt.mdx
 | default | always, unless a file cannot be read | a file cannot be read or parsed |
 | `--ci` | no `missing` and no `orphan` items. Each `stale` item prints `::warning file=<enPath>::translation is stale (<reason>)` | at least one `missing` or `orphan` item; each one prints `::error file=<path>::…` |
 
-### `translate:stamp <path...> [--reviewed] [--baseline]`
+### `translate:stamp <path...> [--reviewed | --confirm-reviewed] | --baseline`
 
 Each `path` is a PT or EN file of an item (either one identifies the item).
 
 | Mode | Effect | Refuses (exit 1, nothing written for that item) |
 |---|---|---|
-| default | Validates the EN item (schema, MDX compile, existing parity checks, preservation profile), then writes `sourceHash` = hash(PT) and `translationStatus: auto` | Validation fails. EN file missing |
+| default | Validates the EN item as it will be written (`translationStatus: auto` and the new `sourceHash`; schema, MDX compile, existing parity checks, preservation profile), then writes `sourceHash` = hash(PT) and `translationStatus: auto` | Validation fails. EN file missing. The item is `reviewed` and up to date. The item is `stale` + `reviewed` (FR-011) |
+| `--confirm-reviewed` | Default mode, but a `stale` + `reviewed` item is stamped too. Pass it only for files the owner confirmed | Same as default, except `stale` + `reviewed` |
 | `--reviewed` | Sets `translationStatus: reviewed`. The hash is not changed | The item is not `ok` |
-| `--baseline` (no paths) | For every JSON item without a sidecar: writes the sidecar with the current PT hash and `reviewed` | A sidecar already exists for that item (it is skipped and reported) |
+| `--baseline` (no paths, no other flag) | For every JSON item without a sidecar: writes the sidecar with the current PT hash and `reviewed` | The PT or EN JSON cannot be read or parsed (refused with the error; other items continue). A sidecar already exists for that item (it is skipped and reported) |
 
 - Post frontmatter is edited line by line. Only `sourceHash:` and `translationStatus:` change; every other byte is
-  kept.
+  kept. Edited and added lines reuse the file's line ending (`\r\n` or `\n`).
 - Sidecars use 2-space JSON with a final newline.
-- Output: one line per item, `stamped`, `refused: <reason>` or `skipped`.
+- Output: one line per item, `stamped`, `refused: <reason>` or `skipped`. A second path for an item already listed is
+  reported as `skipped (duplicate)`.
+- Unknown flags, `--baseline` with paths or another flag, and `--reviewed` with `--confirm-reviewed` are refused with
+  the usage line (exit 1) before anything is written.
 - Exit code: 0 if no item was refused.
 
 ## Changed scripts

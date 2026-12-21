@@ -437,8 +437,9 @@ export function validateJsonTranslation(
 }
 
 /**
- * Validates one EN post with `sourceHash` set to the given hash (so a new EN post without a hash
- * can pass): frontmatter schema, denylist, images and MDX compile. Empty means valid.
+ * Validates one EN post as the stamp will write it, with `sourceHash` set to the given hash and
+ * `translationStatus: auto` (so a new EN post without a hash, or with the `source` status copied
+ * from the PT, can pass): frontmatter schema, denylist, images and MDX compile. Empty means valid.
  */
 export function validatePostTranslation(
   root: string,
@@ -448,7 +449,11 @@ export function validatePostTranslation(
   const errors: string[] = [];
   const en = readPostSource(root, item.postsDir, item.slug, "en");
   if (!en) return [`${item.postsDir}/${item.slug}/en.mdx: file not found`];
-  const result = PostFrontmatterEnSchema.safeParse({ ...en.data, sourceHash: hash });
+  const result = PostFrontmatterEnSchema.safeParse({
+    ...en.data,
+    translationStatus: "auto",
+    sourceHash: hash,
+  });
   if (!result.success) {
     for (const issue of result.error.issues) {
       errors.push(`${en.file}: ${formatPath(issue.path) || "(root)"}: ${issue.message}`);

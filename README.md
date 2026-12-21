@@ -29,6 +29,7 @@ each feature has its spec, plan and tasks under [`specs/`](specs/).
 | `npm run check:static`        | Fail if a public page is not prerendered or middleware exists (needs a build)                                                         |
 | `npm run translate:status`    | List every translatable item as `missing`, `stale`, `ok` or `orphan` (no AI); `-- --ci` fails on missing, warns on stale              |
 | `npm run translate:stamp`     | Validate an EN item and record its `sourceHash` (`auto`); `-- --reviewed <path>` marks it reviewed                                    |
+| `npm run translate:stamp`     | `-- --confirm-reviewed <path>` stamps a stale `reviewed` item (only after you confirm that file); unknown flags are refused           |
 
 ## Writing a post
 
@@ -81,7 +82,8 @@ Nothing in CI, the build or the deploy calls an AI.
 2. `npm run translate:status` lists what is pending: `missing`, `stale` (PT changed) or `ok`.
 3. In Claude Code, run `/translate-pt-en` (skill in `.agents/skills/translate-pt-en/`). It
    translates only the pending items, writes them as `auto` and stamps them. For a file you
-   already marked `reviewed`, it shows what changed in the PT and asks before retranslating it.
+   already marked `reviewed`, it shows what changed in the PT and asks before retranslating it;
+   the stamp refuses a stale `reviewed` file unless it gets `--confirm-reviewed` for it.
 4. Review the EN diff. Approve a file with
    `npm run translate:stamp -- --reviewed <en file>`, or leave it `auto` (posts then show the
    "automatic translation" notice).
