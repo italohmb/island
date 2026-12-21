@@ -132,10 +132,19 @@ Write the English directly into the EN file.
 npm run translate:stamp -- <enPath> [<enPath> ...]
 ```
 
+For a `stale` + `reviewed` file the owner confirmed in step 3, stamp it on its own with the confirmation flag. Never
+pass this flag for a file without a clear "yes" for that file:
+
+```bash
+npm run translate:stamp -- --confirm-reviewed <enPath>
+```
+
 - `stamped`: the item is validated and recorded as `auto`.
 - `refused: validation failed`: fix the EN so that it passes (schema, MDX, message keys and placeholders, CV
   structure, preservation) and run the stamp again for that item. Do this at most 2 times. After that, leave the item
   unstamped and report the errors: it stays pending (FR-014).
+- `refused: reviewed and stale`: the file is `reviewed`. Stamp it with `--confirm-reviewed` only if the owner said
+  yes for it in step 3; otherwise revert it with `git checkout -- <enPath>` and list it as kept.
 - `refused: already reviewed and up to date`: you translated something that was not pending. Revert it with
   `git checkout -- <enPath>`.
 
