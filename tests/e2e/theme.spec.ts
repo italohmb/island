@@ -23,13 +23,26 @@ test.describe("theme (FR-008 – FR-012, SC-003)", () => {
     const context = await browser.newContext({ colorScheme: "dark" });
     const page = await context.newPage();
     // A 204 answer cancels the redirect navigation, so "/" stays in the tab for inspection.
-    await page.route(/\/(pt|en)$/, (route) => route.fulfill({ status: 204 }));
+    // The intercepted request is the explicit signal that the head script ran (issue #28).
+    const redirect = new Promise<void>((resolve) =>
+      page.route(/\/(pt|en)$/, (route) => {
+        resolve();
+        return route.fulfill({ status: 204 });
+      }),
+    );
     await page.goto("/", { waitUntil: "commit" });
+    await redirect;
     // Parsing may stop once the redirect starts (before the theme script in <body> runs), so
     // assert the applied tokens: the dark class or the prefers-color-scheme fallback.
-    await page.waitForFunction(
-      () => getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() !== "",
-    );
+    // Poll with evaluate, not waitForFunction: its default requestAnimationFrame polling stalls
+    // while "/" is hidden mid-redirect and never paints (issue #28).
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
+        ),
+      )
+      .not.toBe("");
     const state = await page.evaluate(() => ({
       path: location.pathname,
       bg: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
