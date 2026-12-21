@@ -9,6 +9,9 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `cv:check` now also hashes the CV section labels and PDF title (`messages/{locale}.json`, `cv`
+  key), the About page and the PDF generator script, so changing them marks the CV PDF as out of
+  date. The PDFs were regenerated; only their creation dates changed.
 - `translate:stamp` refuses a stale `reviewed` item unless `--confirm-reviewed` is passed for it,
   so the owner's confirmation is enforced by the script, not only by the skill (#39).
 - `translate:stamp` keeps CRLF line endings when it edits post frontmatter; `.gitattributes`
