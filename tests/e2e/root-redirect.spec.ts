@@ -41,15 +41,26 @@ test.describe("root / redirect (FR-005, FR-005a)", () => {
 
   test("no text of / is visible before the redirect", async ({ page }) => {
     // A 204 answer cancels the redirect navigation, so "/" stays in the tab for inspection.
-    await page.route(/\/(pt|en)$/, (route) => route.fulfill({ status: 204 }));
+    // The intercepted request is the explicit signal that the head script ran (issue #28).
+    const redirect = new Promise<string>((resolve) =>
+      page.route(/\/(pt|en)$/, (route) => {
+        resolve(route.request().url());
+        return route.fulfill({ status: 204 });
+      }),
+    );
     await page.goto("/", { waitUntil: "commit" });
-    await page.waitForFunction(() => document.readyState === "complete");
+    expect(await redirect).toMatch(/\/pt$/);
+    // Poll with evaluate, not waitForFunction: its default requestAnimationFrame polling stalls
+    // while "/" is hidden mid-redirect and never paints, so it timed out under load (issue #28).
+    await expect.poll(() => page.evaluate(() => document.readyState)).toBe("complete");
     const state = await page.evaluate(() => ({
       path: location.pathname,
+      redirecting: document.documentElement.classList.contains("redirecting"),
       // Chromium may stop parsing "/" once the redirect starts, so there may be no body at all.
       visibility: document.body ? getComputedStyle(document.body).visibility : "no-body",
     }));
     expect(state.path).toBe("/");
+    expect(state.redirecting).toBe(true);
     expect(["hidden", "no-body"]).toContain(state.visibility);
   });
 
