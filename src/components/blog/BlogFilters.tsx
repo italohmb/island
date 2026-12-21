@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { startTransition, useMemo, useOptimistic } from "react";
 import type { Locale } from "../../i18n/locales.ts";
 import {
@@ -52,7 +52,6 @@ export function BlogFilters({
   labels: FilterLabels;
   entryLabels: EntryLabels;
 }) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const known = useMemo(() => new Set(tags.map((t) => t.id)), [tags]);
@@ -64,10 +63,13 @@ export function BlogFilters({
   const yearOptions = availableYears(index);
   const monthOptions = availableMonths(index, state.year);
 
+  // Native pushState adds one history entry per change right away, and Next.js syncs
+  // useSearchParams with it. router.push only writes history when its transition commits, so
+  // quick successive changes collapsed into a single entry and Back skipped states (issue #46).
   const go = (next: FilterState) =>
     startTransition(() => {
       setOptimistic(next);
-      router.push(`${pathname}${toQuery(next)}`, { scroll: false });
+      window.history.pushState(null, "", `${pathname}${toQuery(next)}`);
     });
   const toggleTag = (id: string) =>
     go({
