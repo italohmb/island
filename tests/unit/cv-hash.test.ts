@@ -19,6 +19,7 @@ function project(): string {
     write(root, `content/cv/${l}.json`, `{"l":"${l}"}`);
     write(root, `content/profile/${l}.json`, "{}");
     write(root, `public/cv-${l}.pdf`, "%PDF");
+    write(root, `messages/${l}.json`, JSON.stringify({ nav: { home: l }, cv: { skills: l } }));
   }
   write(root, "content/profile.json", "{}");
   write(root, "src/components/cv/CvDocument.tsx", "a");
@@ -26,6 +27,8 @@ function project(): string {
   write(root, "src/styles/print.css", "c");
   write(root, "src/styles/fonts.ts", "d");
   write(root, "src/styles/globals.css", "e");
+  write(root, "src/app/[locale]/about/page.tsx", "f");
+  write(root, "scripts/generate-cv-pdf.ts", "g");
   write(root, "public/cv-pdf.hash.json", JSON.stringify(computeCvHashes(root)));
   return root;
 }
@@ -39,6 +42,9 @@ describe("CV PDF hash", () => {
         "src/styles/print.css",
         "src/styles/fonts.ts",
         "src/styles/globals.css",
+        "messages/pt.json#cv",
+        "src/app/[locale]/about/page.tsx",
+        "scripts/generate-cv-pdf.ts",
       ]),
     );
   });
@@ -59,12 +65,32 @@ describe("CV PDF hash", () => {
     ["src/components/cv/format.ts", ["PT", "EN"]],
     ["src/styles/fonts.ts", ["PT", "EN"]],
     ["src/styles/globals.css", ["PT", "EN"]],
+    ["src/app/[locale]/about/page.tsx", ["PT", "EN"]],
+    ["scripts/generate-cv-pdf.ts", ["PT", "EN"]],
   ])("changing %s makes %j stale", (file, stale) => {
     const root = project();
     write(root, file, "changed");
     const problems = checkCvPdfs(root);
     expect(problems.map((p) => p.slice(0, 2))).toEqual(stale);
     expect(problems.every((p) => p.includes("out of date"))).toBe(true);
+  });
+
+  it("tracks only the cv section of the UI messages (section labels and PDF title)", () => {
+    const root = project();
+    write(
+      root,
+      "messages/en.json",
+      JSON.stringify({ nav: { home: "changed" }, cv: { skills: "en" } }),
+    );
+    expect(checkCvPdfs(root)).toEqual([]);
+    write(
+      root,
+      "messages/en.json",
+      JSON.stringify({ nav: { home: "en" }, cv: { skills: "Stack" } }),
+    );
+    expect(staleLocales(root)).toEqual(["en"]);
+    write(root, "messages/pt.json", JSON.stringify({ nav: { home: "pt" } }));
+    expect(staleLocales(root)).toEqual(["pt", "en"]);
   });
 
   it("detects a new file in the CV components folder", () => {

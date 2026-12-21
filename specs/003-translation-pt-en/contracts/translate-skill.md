@@ -19,6 +19,7 @@ symlink. It runs only in Claude Code, started by the owner (spec FR-009, FR-016)
 2. **Procedure**: the steps in research R8, in order, with the exact commands:
    - `npm run translate:status -- --json`
    - `npm run translate:stamp -- <paths>`
+   - `npm run translate:stamp -- --confirm-reviewed <paths>`, only for `stale` + `reviewed` files the owner confirmed
    - `npm run cv:check` (and `npm run cv:pdf -- --stale` if it fails)
    - `npm run content:check`
    - `npm run translate:status`
