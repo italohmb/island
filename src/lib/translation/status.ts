@@ -198,3 +198,16 @@ export function ciReport(result: StatusResult): { lines: string[]; exitCode: num
   lines.push(summary(result));
   return { lines, exitCode: failed ? 1 : 0 };
 }
+
+export const STATUS_USAGE = "usage: npm run translate:status [-- --ci | --json]";
+
+/** Parses the translate:status CLI arguments. Unknown arguments are an error, never ignored. */
+export function parseStatusArgs(
+  args: string[],
+): { ok: true; ci: boolean; json: boolean } | { ok: false; message: string } {
+  const unknown = args.filter((a) => a !== "--ci" && a !== "--json");
+  if (unknown.length > 0) {
+    return { ok: false, message: `unknown argument: ${unknown.join(", ")}\n${STATUS_USAGE}` };
+  }
+  return { ok: true, ci: args.includes("--ci"), json: args.includes("--json") };
+}
